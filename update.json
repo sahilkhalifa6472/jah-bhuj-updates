@@ -1,8 +1,8 @@
 {
-  "versionCode": 63,
-  "versionName": "63.0",
-  "apkUrl": "https://raw.githubusercontent.com/sahilkhalifa6472/jah-bhuj-updates/main/apk/jahbhuj-63.apk",
-  "sha256": "877aa4570108db2ad8577af3b15bd81a6098bce601e5444893adcb72256fefff",
-  "notes": "• Ye ek TEST update hai — OTA kaam kar raha hai ✅\n• Nayi Settings, Prayer Alerts, Health Check\n• Downloaded Books + Offline badge\n• Video vertical + horizontal, PDF download fix",
+  "versionCode": 64,
+  "versionName": "64.0",
+  "apkUrl": "https://raw.githubusercontent.com/sahilkhalifa6472/jah-bhuj-updates/main/apk/jahbhuj-64.apk",
+  "sha256": "c4e0e6abaa7b6b03d508f8423c6bbbd499396d7cbfa0039296086f70bc04e104",
+  "notes": "• Naya Videos page: upar Featured/Live bayan bada card\n• \"Naye Bayan\" aur category wali lines — side mein scroll\n• Shorts ki alag line (vertical)\n• Video pe tap → player + \"Aage dekhein\"",
   "force": false
 }
