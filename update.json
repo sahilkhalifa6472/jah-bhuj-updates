@@ -1,8 +1,8 @@
 {
-  "versionCode": 64,
-  "versionName": "64.0",
-  "apkUrl": "https://raw.githubusercontent.com/sahilkhalifa6472/jah-bhuj-updates/main/apk/jahbhuj-64.apk",
-  "sha256": "c4e0e6abaa7b6b03d508f8423c6bbbd499396d7cbfa0039296086f70bc04e104",
-  "notes": "• Naya Videos page: upar Featured/Live bayan bada card\n• \"Naye Bayan\" aur category wali lines — side mein scroll\n• Shorts ki alag line (vertical)\n• Video pe tap → player + \"Aage dekhein\"",
+  "versionCode": 65,
+  "versionName": "65.0",
+  "apkUrl": "https://raw.githubusercontent.com/sahilkhalifa6472/jah-bhuj-updates/main/apk/jahbhuj-65.apk",
+  "sha256": "7bc20b37d069b0957e4e1b113b97d458ae84f10ec8ddb0cf2f5644e33477ecab",
+  "notes": "Sabhi masjid ke Azan time ab JAH Kutch Calendar 2027 ke hisab se har din apne aap set honge.\nNayi masjid add karne par bhi calendar time default rahega.\nBhuj ke bahar ke shahar (Mundra, Anjar, Nakhatrana waghera) ke liye calendar wala minute farak lagta he.\nMasjid edit me \"JAH Kutch calendar\" switch se fixed time bhi rakh sakte he.",
   "force": false
 }
