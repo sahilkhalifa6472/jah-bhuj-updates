@@ -1,8 +1,8 @@
 {
-  "versionCode": 66,
-  "versionName": "66.0",
-  "apkUrl": "https://raw.githubusercontent.com/sahilkhalifa6472/jah-bhuj-updates/main/apk/jahbhuj-66.apk",
-  "sha256": "aa5ec9b77ce67667f53f7d9702ee296f7bd55a11db859fb7b4f718f2ad6e89c1",
-  "notes": "Naye 2 widget: Namaz Calendar (Mahina) aur Namaz Calendar (Hafta).\nAdmin poora naya: Home, Elaan, Content, Settings.\nElaan bhejna, Video jodna, Jamaat time, Masjid aur Incharge ke naye screen.\nAdmin me Namaz Calendar upload (Excel ya JSON se Firebase me).\nSlide menu naya: Namaz, Ilm, App hisse.",
+  "versionCode": 67,
+  "versionName": "67.0",
+  "apkUrl": "https://raw.githubusercontent.com/sahilkhalifa6472/jah-bhuj-updates/main/apk/jahbhuj-67.apk",
+  "sha256": "7c61655935a985e698775bce5186fb231a3b7785b51d3a32f8f0a259acfc6af1",
+  "notes": "Kitabein ab download hongi aur cover dikhenge.\nKitabein page naya: Padhna jaari rakhein, mauzu ki lines, detail page par download progress.\nVideos naya: Ulama, Series, Naye bayan. Shaykh Abu Zaid Zameer ke 30 bayan jode.\nGalat sample videos hata diye.",
   "force": false
 }
