@@ -1,8 +1,8 @@
 {
-  "versionCode": 68,
-  "versionName": "68.0",
-  "apkUrl": "https://raw.githubusercontent.com/sahilkhalifa6472/jah-bhuj-updates/main/apk/jahbhuj-68.apk",
-  "sha256": "826c5180b127fcf41b84e07f8828a8485eb02f3cd6defb198f3c01e53d5f971b",
-  "notes": "Durus: Mardon/Auraton aur din ke tabs ab sahi kaam karte he.\nKitab ka naam aur masjid ki photo asli data se.\nDars par tap karke WhatsApp Status pamphlet (4 design).\nAdmin Program form me Mard/Aurat chunav, edit par duplicate band.",
+  "versionCode": 69,
+  "versionName": "69.0",
+  "apkUrl": "https://raw.githubusercontent.com/sahilkhalifa6472/jah-bhuj-updates/main/apk/jahbhuj-69.apk",
+  "sha256": "f47cf4c31a2f79500e9ea6695f0414c21a4de6dbe93fde958169451475ef3fb2",
+  "notes": "Widgets page: saare 6 widget ek line me, har ek ka asli cover.\nNamaz Calendar (Mahina aur Hafta) widget yahin se home screen par lagayein.",
   "force": false
 }
