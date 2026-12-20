@@ -1,6 +1,6 @@
 /* JAH-Bhuj service worker: app shell offline, images cached, data network-first. */
-const V = 'jah-v1';
-const SHELL = ['./', 'index.html', 'style.css?v=1', 'app.js?v=1', 'config.js', 'manifest.webmanifest', 'calendar-2027.json',
+const V = 'jah-v2';
+const SHELL = ['./', 'index.html', 'style.css?v=2', 'app.js?v=2', 'config.js', 'manifest.webmanifest', 'calendar-2027.json',
   'icons/logo.png', 'icons/hero.jpg', 'icons/icon-180.png', 'icons/icon-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {

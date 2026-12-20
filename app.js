@@ -204,12 +204,12 @@ function render(anim) {
   afterRender();
 }
 let softTimer;
-function rerenderSoft() { clearTimeout(softTimer); softTimer = setTimeout(() => render(false), 30); }
+function rerenderSoft() { clearTimeout(softTimer); softTimer = setTimeout(() => { if (sub === 'admin' && document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return; render(false); }, 30); }
 
 function renderTop() {
   const m = activeMosque();
   const titles = { durus: t('durus'), videos: t('videos'), books: t('books') };
-  const subTitles = { elaan: t('elaan'), hadith: t('hadith'), all: t('allMasjid') };
+  const subTitles = { elaan: t('elaan'), hadith: t('hadith'), all: t('allMasjid'), admin: lang === 'gu' ? 'મસ્જિદ ઇન્ચાર્જ' : 'Masjid Incharge' };
   let mid;
   if (sub) mid = `<div class="tb-title">${esc(subTitles[sub])}</div>`;
   else if (tab === 'namaz') mid = `<div class="tb-cap">${t('selMasjid')}</div><button class="tb-title" data-act="pickMosque">${esc(m ? mName(m) : '…')} ${I.down}</button>`;
@@ -524,8 +524,167 @@ function hadithView() {
     <div class="d">${esc(pick(h.narratorGU, h.narratorEN))}${h.reference ? ' · ' + esc(h.reference) : ''}</div></div>`).join('');
 }
 
+
+/* ---------- MASJID INCHARGE ---------- */
+const enc = v => {
+  if (v === null || v === undefined) return { nullValue: null };
+  if (typeof v === 'boolean') return { booleanValue: v };
+  if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+  if (Array.isArray(v)) return { arrayValue: { values: v.map(enc) } };
+  if (typeof v === 'object') { const f = {}; for (const [k, x] of Object.entries(v)) f[k] = enc(x); return { mapValue: { fields: f } }; }
+  return { stringValue: String(v) };
+};
+async function fsPatch(col, id, obj, mask) {
+  const qs = (mask || []).map(m => '&updateMask.fieldPaths=' + encodeURIComponent(m)).join('');
+  const fields = {}; for (const [k, v] of Object.entries(obj)) fields[k] = enc(v);
+  const r = await fetch(`${FS}${col}/${encodeURIComponent(id)}?key=${KEY}${qs}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }) });
+  if (!r.ok) throw new Error('save ' + r.status);
+  return r.json();
+}
+async function fsDelete(col, id) {
+  const r = await fetch(`${FS}${col}/${encodeURIComponent(id)}?key=${KEY}`, { method: 'DELETE' });
+  if (!r.ok) throw new Error('delete ' + r.status);
+}
+async function fsQueryEq(col, field, value) {
+  const body = { structuredQuery: { from: [{ collectionId: col }], where: { fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: { stringValue: value } } }, limit: 5 } };
+  const r = await fetch(`${FS.replace(/\/$/, '')}:runQuery?key=${KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!r.ok) return [];
+  return (await r.json()).filter(x => x.document).map(x => docObj(x.document));
+}
+const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'w' + Date.now() + Math.random().toString(16).slice(2));
+let session = LS.get('incharge', null);
+const myMasjid = () => session && mosques().find(m => mid(m) === session.mosqueId || m._id === session.mosqueId);
+const to24 = s => { const m = toMin(s); return m < 0 ? '' : `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+const from24 = s => { if (!s) return ''; const [h, m] = s.split(':').map(Number); const ap = h >= 12 ? 'PM' : 'AM'; return `${String(h % 12 || 12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${ap}`; };
+
+function loginSheet() {
+  openSheet(`<div class="grab"></div><h3 class="sheet-title">${lang === 'gu' ? 'મસ્જિદ ઇન્ચાર્જ લૉગિન' : 'Masjid Incharge login'}</h3>
+  <p class="muted" style="margin:0 0 14px;font-size:13.5px">${lang === 'gu' ? 'Main Admin એ આપેલ યુઝરનેમ અને પાસવર્ડ' : 'Main Admin ka diya hua username aur password'}</p>
+  <form id="loginForm" class="form">
+    <label>${lang === 'gu' ? 'યુઝરનેમ' : 'Username'}<input name="u" autocomplete="username" autocapitalize="none" required></label>
+    <label>${lang === 'gu' ? 'પાસવર્ડ' : 'Password'}<input name="p" type="password" autocomplete="current-password" required></label>
+    <div id="loginErr" class="err"></div>
+    <button class="btn prim" type="submit">${lang === 'gu' ? 'લૉગિન' : 'Login'}</button>
+  </form>`);
+  $('#loginForm').onsubmit = async e => {
+    e.preventDefault();
+    const f = e.target, u = f.u.value.trim(), pw = f.p.value.trim(), btn = f.querySelector('button');
+    if (!u || !pw) return;
+    btn.disabled = true; btn.textContent = '…';
+    let users = await fsQueryEq('mosqueUsers', 'username', u);
+    if (!users.length) users = await fsQueryEq('mosqueUsers', 'mosqueId', u);
+    const user = users.find(x => !x.disabled && x.password && String(x.password).trim() === pw);
+    if (!user) {
+      btn.disabled = false; btn.textContent = lang === 'gu' ? 'લૉગિન' : 'Login';
+      $('#loginErr').textContent = lang === 'gu' ? 'યુઝરનેમ અથવા પાસવર્ડ ખોટો છે' : 'Username ya password galat hai';
+      return;
+    }
+    session = { id: user.id || user._id, name: user.name || user.username, mosqueId: user.mosqueId, at: Date.now() };
+    LS.set('incharge', session); LS.set('mosque', user.mosqueId);
+    closeSheet(); setTab(tab, 'admin'); toast('✓ ' + (session.name || ''));
+  };
+}
+
+let adminTab = 'jamaat';
+function adminView() {
+  if (!session) return `<div class="empty">${I.mosque}<p>${lang === 'gu' ? 'પહેલા લૉગિન કરો' : 'Pehle login karein'}</p><button class="btn prim" data-act="login" style="max-width:240px;margin:10px auto 0">Login</button></div>`;
+  const m = myMasjid();
+  if (!m) return `<div class="skeleton" style="height:200px"></div>`;
+  const segs = [['jamaat', lang === 'gu' ? 'જમાત' : 'Jamaat'], ['elaan', t('elaan')], ['dars', t('durus')]];
+  let body = '';
+  if (adminTab === 'jamaat') {
+    const { azan, jamat } = timesFor(m);
+    const rows = P5.map(k => `<div class="trow"><div><b>${pn(k)}</b><span>${t('azan')} ${esc(azan[k] || '--')}</span></div>
+      <input type="time" name="${k}" value="${esc(to24((m.jamatTimings || {})[k] || jamat[k]))}"></div>`).join('') +
+      `<div class="trow"><div><b>${pn('Jumuah')}</b><span>${lang === 'gu' ? 'જુમ્આ જમાત' : 'Juma jamaat'}</span></div><input type="time" name="Jumuah" value="${esc(to24(m.jumuahJamat))}"></div>`;
+    body = `<form id="jForm" class="card form" style="padding:6px 14px 14px">${rows}
+      <label class="chk"><input type="checkbox" name="notify" checked> ${lang === 'gu' ? 'બદલાવનું એલાન પણ મોકલો' : 'Badlav ka elaan bhi bhejein'}</label>
+      <button class="btn prim" type="submit">${lang === 'gu' ? 'જમાત સમય સેવ કરો' : 'Jamaat time save karein'}</button></form>`;
+  } else if (adminTab === 'elaan') {
+    const mine = (data.alerts || []).filter(a => a.mosqueId === mid(m)).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0)).slice(0, 20);
+    body = `<form id="eForm" class="card form" style="padding:14px">
+      <label>${lang === 'gu' ? 'શીર્ષક' : 'Title'}<input name="title" required maxlength="80" placeholder="${lang === 'gu' ? 'દા.ત. આજે દર્સ નહીં થાય' : 'Jaise: Aaj dars nahi hoga'}"></label>
+      <label>${lang === 'gu' ? 'સંદેશ' : 'Message'}<textarea name="msg" rows="4" required maxlength="600"></textarea></label>
+      <button class="btn prim" type="submit">${lang === 'gu' ? 'એલાન મોકલો' : 'Elaan bhejein'}</button></form>
+      <div class="sec-h"><h2>${lang === 'gu' ? 'મોકલેલા એલાન' : 'Bheje hue elaan'}</h2></div>
+      ${mine.map(a => `<div class="card item"><div class="t">${esc(pick(a.titleGU, a.titleEN))}</div><div class="m">${esc(pick(a.messageGU, a.messageEN))}</div>
+        <div class="d" style="display:flex;justify-content:space-between;align-items:center">${a.timestamp ? new Date(a.timestamp).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : ''}
+        <button class="del" data-act="delAlert" data-id="${esc(a.id || a._id)}">${lang === 'gu' ? 'કાઢો' : 'Hatayein'}</button></div></div>`).join('') || `<div class="empty">${I.bell}${t('noElaan')}</div>`}`;
+  } else {
+    const mine = (data.programs || []).filter(p => p.mosqueId === mid(m));
+    const dayOpts = ['દરરોજ', ...DAYS.map(d => 'દર ' + d)].map(d => `<option>${d}</option>`).join('');
+    const prayOpts = ['બાદ નમાઝે ફજર', 'બાદ નમાઝે ઝોહર', 'બાદ નમાઝે અસર', 'બાદ નમાઝે મગરિબ', 'બાદ નમાઝે ઈશા'].map(d => `<option ${d.includes('ઈશા') ? 'selected' : ''}>${d}</option>`).join('');
+    body = `<form id="dForm" class="card form" style="padding:14px">
+      <label>${lang === 'gu' ? 'કિતાબ / વિષય' : 'Kitab / vishay'}<input name="title" required maxlength="80"></label>
+      <label>${lang === 'gu' ? 'દર્સ આપનાર' : 'Dars dene wale'}<input name="speaker" required maxlength="80"></label>
+      <div class="two"><label>${lang === 'gu' ? 'દિવસ' : 'Din'}<select name="date">${dayOpts}</select></label>
+      <label>${lang === 'gu' ? 'સમય' : 'Time'}<input name="time" type="time" value="20:45" required></label></div>
+      <label>${lang === 'gu' ? 'ક્યારે' : 'Kab'}<select name="after">${prayOpts}</select></label>
+      <label>${lang === 'gu' ? 'કોના માટે' : 'Kiske liye'}<select name="aud"><option value="MEN">${t('men')}</option><option value="WOMEN">${t('women')}</option><option value="BOTH">${lang === 'gu' ? 'બંને' : 'Dono'}</option></select></label>
+      <button class="btn prim" type="submit">${lang === 'gu' ? 'દર્સ ઉમેરો' : 'Dars add karein'}</button></form>
+      <div class="sec-h"><h2>${lang === 'gu' ? 'મસ્જિદના દર્સ' : 'Masjid ke dars'}</h2></div>
+      ${mine.map(p => `<div class="card item"><div class="t">${esc(pick(p.titleGU, p.titleEN))}</div>
+        <div class="m">${esc(pick(p.speakerGU, p.speakerEN))}\n${esc(p.date || '')} · ${esc(p.prayerAfter || '')} · ${esc(p.time || '')}</div>
+        <div class="d" style="text-align:right"><button class="del" data-act="delProg" data-id="${esc(p.id || p._id)}">${lang === 'gu' ? 'કાઢો' : 'Hatayein'}</button></div></div>`).join('') || `<div class="empty">${I.cal}${t('noProg')}</div>`}`;
+  }
+  return `<div class="card adm-head"><img src="${esc(mCover(m))}" onerror="this.src='icons/hero.jpg'" alt=""><div><span>${lang === 'gu' ? 'ઇન્ચાર્જ' : 'Incharge'} · ${esc(session.name || '')}</span><b>${esc(mName(m))}</b></div>
+    <button class="del" data-act="logout">${lang === 'gu' ? 'લૉગઆઉટ' : 'Logout'}</button></div>
+  <div class="seg" style="margin-top:12px">${segs.map(([k, n]) => `<button class="${adminTab === k ? 'on' : ''}" data-act="atab" data-k="${k}">${n}</button>`).join('')}</div>
+  <div style="margin-top:12px">${body}</div>`;
+}
+function mAlert(m, titleGU, titleEN, msgGU, msgEN, type, extra = {}) {
+  return { id: uuid(), mosqueId: mid(m), mosqueNameEN: m.mosqueNameEN || m.nameEN || m.mosqueName || '', mosqueNameGU: m.mosqueNameGU || m.nameGU || m.mosqueName || '',
+    titleEN, titleGU, messageEN: msgEN, messageGU: msgGU, type, timestamp: Date.now(), read: false, prayerKey: '', oldTime: '', newTime: '', ...extra };
+}
+async function adminSubmit(form) {
+  const m = myMasjid(); if (!m) return;
+  const btn = form.querySelector('button[type=submit]'); const label = btn.textContent; btn.disabled = true; btn.textContent = '…';
+  try {
+    if (form.id === 'jForm') {
+      const old = { ...(m.jamatTimings || {}) }; const jt = { ...old }; const changed = [];
+      for (const k of P5) { const v = from24(form[k].value); if (v && v !== old[k]) { changed.push([k, old[k] || '', v]); } if (v) jt[k] = v; }
+      const juma = from24(form.Jumuah.value);
+      await fsPatch('mosques', m._id, { jamatTimings: jt, jumuahJamat: juma || m.jumuahJamat || '' }, ['jamatTimings', 'jumuahJamat']);
+      m.jamatTimings = jt; if (juma) m.jumuahJamat = juma; LS.set('c_mosques', { t: Date.now(), d: data.mosques });
+      if (form.notify.checked) for (const [k, o, n] of changed) {
+        const a = mAlert(m, `⏰ ${PNAME[k][1]} જમાત સમયમાં ફેરફાર`, `⏰ ${k} Jamat Time Changed`,
+          `${m.mosqueNameGU || mName(m)} માં ${PNAME[k][1]} નો જમાત સમય ${n} કરવામાં આવ્યો છે${o ? ` (પહેલાં ${o})` : ''}.`,
+          `${m.mosqueNameEN || mName(m)} has updated ${k} jamat time${o ? ` from ${o}` : ''} to ${n}.`, 'JAMAT_TIME_CHANGE', { prayerKey: k, oldTime: o, newTime: n });
+        await fsPatch('alerts', a.id, a); (data.alerts = data.alerts || []).unshift(a);
+      }
+      toast(lang === 'gu' ? '✓ જમાત સમય સેવ થયો' : '✓ Jamaat time save ho gaya');
+    } else if (form.id === 'eForm') {
+      const tt = form.title.value.trim(), msg = form.msg.value.trim();
+      const a = mAlert(m, tt, tt, msg, msg, 'GENERAL_NOTICE');
+      await fsPatch('alerts', a.id, a); (data.alerts = data.alerts || []).unshift(a);
+      toast(lang === 'gu' ? '✓ એલાન મોકલ્યું' : '✓ Elaan bhej diya');
+    } else if (form.id === 'dForm') {
+      const id = `prog_web_${mid(m)}_${Date.now()}`;
+      const spk = form.speaker.value.trim(), tt = form.title.value.trim(), addr = m.address || '';
+      const p = { id, titleGU: tt, titleEN: tt, title: tt, category: form.date.value === 'દરરોજ' ? 'DAILY DARS' : 'WEEKLY DARS', date: form.date.value, time: from24(form.time.value).replace(/^0/, ''),
+        prayerAfter: form.after.value, dateTime: '', venueGU: m.mosqueNameGU || mName(m), venueEN: m.mosqueNameEN || m.mosqueName || mName(m), venueAddress: addr, address: addr,
+        location: '', locationGU: '', mosqueId: mid(m), speakerGU: spk, speakerEN: spk, speaker: spk, speakerRole: '', descriptionGU: '', descriptionEN: '', description: '',
+        organizerName: session.name || '', contactNumber: '', audience: '', targetAudience: form.aud.value, image: '', published: true, upcoming: true, live: false, liveToday: false, keyPoints: [] };
+      await fsPatch('programs', id, p); (data.programs = data.programs || []).push(p); LS.set('c_programs', { t: Date.now(), d: data.programs });
+      toast(lang === 'gu' ? '✓ દર્સ ઉમેર્યો' : '✓ Dars add ho gaya');
+    }
+    render(false);
+  } catch (e) {
+    btn.disabled = false; btn.textContent = label; toast(lang === 'gu' ? 'સેવ ન થયું — ઇન્ટરનેટ તપાસો' : 'Save nahi hua — internet check karein');
+  }
+}
+document.addEventListener('submit', e => { if (['jForm', 'eForm', 'dForm'].includes(e.target.id)) { e.preventDefault(); adminSubmit(e.target); } });
+async function adminDelete(col, id) {
+  if (!confirm(lang === 'gu' ? 'ખરેખર કાઢવું છે?' : 'Pakka hatana hai?')) return;
+  try {
+    await fsDelete(col, id);
+    data[col] = (data[col] || []).filter(x => (x.id || x._id) !== id); LS.set('c_' + col, { t: Date.now(), d: data[col] });
+    render(false); toast('✓');
+  } catch { toast('Error'); }
+}
+
 const TABS = { namaz: namazView, durus: durusView, videos: videosView, books: booksView };
-const SUB = { all: allView, elaan: elaanView, hadith: hadithView };
+const SUB = { all: allView, elaan: elaanView, hadith: hadithView, admin: adminView };
 
 /* ---------- drawer ---------- */
 function renderDrawer() {
@@ -545,6 +704,8 @@ function renderDrawer() {
   <div class="dsec">ILM</div>
   <div class="dtiles">${tiles.map(([k, ic, n]) => `<button class="dtile" data-act="tab" data-tab="${k}">${ic}${n}</button>`).join('')}
     <button class="dtile" data-act="sub" data-sub="hadith">${I.hadith}${t('hadith')}</button></div>
+  <div class="dsec">ADMIN</div>
+  <button class="ditem ${sub === 'admin' ? 'on' : ''}" data-act="${session ? 'sub' : 'login'}" data-sub="admin">${I.mosque}${session ? (lang === 'gu' ? 'મારી મસ્જિદ (ઇન્ચાર્જ)' : 'Meri masjid (Incharge)') : (lang === 'gu' ? 'મસ્જિદ ઇન્ચાર્જ લૉગિન' : 'Masjid Incharge login')}</button>
   <div class="dsec">APP</div>
   <button class="ditem" data-act="lang">${I.globe}${t('settings')}: ${lang === 'gu' ? 'ગુજરાતી' : 'English'}</button>
   <a class="ditem" style="text-decoration:none;color:inherit" href="https://play.google.com/store/apps/details?id=com.jahbhuj.app" target="_blank" rel="noopener">${I.android}${t('android')}</a>
@@ -578,6 +739,11 @@ document.addEventListener('click', e => {
     case 'quran': closeDrawer(); openPdf(QURAN_ID, t('quran')); break;
     case 'close': closeSheet(); break;
     case 'lang': lang = lang === 'gu' ? 'en' : 'gu'; LS.set('lang', lang); render(false); break;
+    case 'login': closeDrawer(); loginSheet(); break;
+    case 'logout': if (confirm(lang === 'gu' ? 'લૉગઆઉટ કરવું છે?' : 'Logout karein?')) { session = null; LS.set('incharge', null); setTab(tab); } break;
+    case 'atab': adminTab = el.dataset.k; render(false); break;
+    case 'delAlert': adminDelete('alerts', el.dataset.id); break;
+    case 'delProg': adminDelete('programs', el.dataset.id); break;
     case 'hideInstall': LS.set('hideInstall', true); el.closest('.install').remove(); break;
   }
 });
