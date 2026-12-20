@@ -1,8 +1,8 @@
 {
-  "versionCode": 69,
-  "versionName": "69.0",
-  "apkUrl": "https://raw.githubusercontent.com/sahilkhalifa6472/jah-bhuj-updates/main/apk/jahbhuj-69.apk",
-  "sha256": "f47cf4c31a2f79500e9ea6695f0414c21a4de6dbe93fde958169451475ef3fb2",
-  "notes": "Widgets page: saare 6 widget ek line me, har ek ka asli cover.\nNamaz Calendar (Mahina aur Hafta) widget yahin se home screen par lagayein.",
+  "versionCode": 70,
+  "versionName": "70.0",
+  "apkUrl": "https://raw.githubusercontent.com/sahilkhalifa6472/jah-bhuj-updates/main/apk/jahbhuj-70.apk",
+  "sha256": "b153e960dd3d19ce87291263d75d03c8b3883c85bd39b0b369d8f326b2b5cc5c",
+  "notes": "Kitabon ke sahi cover: purani sample kitabein (jo sab Vasila dikha rahi thi) hata di.\nDurus: har masjid ke programs dikhenge.",
   "force": false
 }
