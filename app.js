@@ -79,7 +79,7 @@ async function load(col, force) {
 let CAL = null;
 fetch('calendar-2027.json').then(r => r.json()).then(j => { CAL = j; rerenderSoft(); }).catch(() => {});
 const P5 = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
-const PNAME = { Fajr: ['Fajr', 'ફજર'], Dhuhr: ['Zuhr', 'ઝોહર'], Asr: ['Asr', 'અસર'], Maghrib: ['Maghrib', 'મગરિબ'], Isha: ['Isha', 'ઈશા'], Jumuah: ['Juma', 'જુમ્આ'] };
+const PNAME = { Fajr: ['Fajr', 'ફજર'], Dhuhr: ['Zuhr', 'ઝોહર'], Asr: ['Asr', 'અસર'], Maghrib: ['Maghrib', 'મગરિબ'], Isha: ['Isha', 'ઈશા'], Jumuah: ['Jumma', 'જુમુઆ'] };
 const pn = k => (PNAME[k] || [k, k])[lang === 'gu' ? 1 : 0];
 const toMin = s => {
   if (!s) return -1;
@@ -103,12 +103,28 @@ function timesFor(mo, date = new Date()) {
   for (const k of P5) if (!jamat[k]) jamat[k] = azan[k] || '';
   return { azan, jamat };
 }
+/* Jumma: the timings map (edited by admin/incharge) wins, older jumuah* fields are the fallback */
+function jumaOf(m) {
+  const clean = s => { let t = toMin(s); if (t < 0) return ''; if (t < 300) t += 720; return t >= 660 && t < 1020 ? fmt12(t).padStart(8, '0') : ''; };
+  const first = (...a) => a.map(clean).find(Boolean) || '';
+  const azan = first((m.azanTimings || {}).Jumuah, m.jumuahAzan1), jamat = first((m.jamatTimings || {}).Jumuah, m.jumuahJamat);
+  const kh = clean(m.jumuahKhutbah), k = toMin(kh);
+  const ok = kh && (!azan || k >= toMin(azan)) && (!jamat || k < toMin(jamat));
+  return { azan, khutba: ok ? kh : '', jamat };
+}
+/* Friday: the Zuhr slot carries the Jumma times */
+function dayTimes(mo, date = new Date()) {
+  const t = timesFor(mo, date);
+  if (date.getDay() === 5) { const j = jumaOf(mo); if (j.azan) t.azan.Dhuhr = j.azan; if (j.jamat) t.jamat.Dhuhr = j.jamat; }
+  return t;
+}
+const slotName = nx => nx.k === 'Dhuhr' && !nx.tomorrow && new Date().getDay() === 5 ? 'Jumuah' : nx.k;
 function nextPrayer(mo, now = new Date()) {
-  const { azan, jamat } = timesFor(mo, now);
+  const { azan, jamat } = dayTimes(mo, now);
   const nowM = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
   for (const k of P5) { const m = toMin(azan[k]); if (m >= 0 && m > nowM) return { k, at: m, tomorrow: false, azan, jamat }; }
   const tm = new Date(now); tm.setDate(tm.getDate() + 1);
-  const t2 = timesFor(mo, tm);
+  const t2 = dayTimes(mo, tm);
   return { k: 'Fajr', at: toMin(t2.azan.Fajr) + 1440, tomorrow: true, azan: t2.azan, jamat: t2.jamat };
 }
 const isFriday = () => new Date().getDay() === 5;
@@ -127,6 +143,7 @@ const mid = m => m.id || m._id;
 
 /* ---------- hijri ---------- */
 function hijri(d = new Date()) {
+  d = new Date(d.getTime() - 2 * 864e5); // same local moon-sighting adjustment as the Android app (-2)
   try {
     const parts = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric' }).formatToParts(d);
     const g = k => (parts.find(p => p.type === k) || {}).value || '';
@@ -225,17 +242,17 @@ function namazView() {
   const m = activeMosque();
   if (!m) return `${installBanner()}<div class="skeleton" style="height:236px"></div><div class="skeleton" style="height:330px;margin-top:14px"></div>`;
   const nx = nextPrayer(m);
-  const { azan, jamat } = timesFor(m);
+  const { azan, jamat } = dayTimes(m); const juma = jumaOf(m);
   const fri = isFriday();
   const rows = P5.map(k => {
     const key = (k === 'Dhuhr' && fri) ? 'Jumuah' : k;
-    const az = key === 'Jumuah' ? (m.jumuahAzan1 || azan.Dhuhr) : azan[k];
-    const jm = key === 'Jumuah' ? (m.jumuahJamat || jamat.Dhuhr) : jamat[k];
+    const az = key === 'Jumuah' ? azan.Dhuhr : azan[k];
+    const jm = key === 'Jumuah' ? jamat.Dhuhr : jamat[k];
     const [ic, bg, fg] = PICO[key];
     const isNext = !nx.tomorrow && nx.k === k || (nx.tomorrow && k === 'Fajr');
     return `<div class="prow ${isNext ? 'next' : ''}">
       <div class="pico" style="background:${bg};color:${fg}">${ic}</div>
-      <div class="pn"><b>${pn(key)}</b>${isNext ? `<span class="nx" data-live="pill"></span>` : `<span>${key === 'Jumuah' ? (lang === 'gu' ? 'ખુત્બા ' : 'Khutba ') + esc(m.jumuahKhutbah || '') : ''}</span>`}</div>
+      <div class="pn"><b>${pn(key)}</b>${isNext ? `<span class="nx" data-live="pill"></span>` : `<span>${key === 'Jumuah' && juma.khutba ? (lang === 'gu' ? 'ખુત્બા ' : 'Khutba ') + esc(juma.khutba) : ''}</span>`}</div>
       <div class="pt"><b>${esc(az || '--')}</b><span>${t('azan')}</span></div>
       <div class="pt j"><b>${esc(jm || '--')}</b><span>${t('jamat')}</span></div></div>`;
   }).join('');
@@ -247,16 +264,17 @@ function namazView() {
     <div class="shade"></div>
     <div class="in">
       <div class="cap">${t('nextPrayer')}</div>
-      <div class="pname">${pn(nx.k)}</div>
+      <div class="pname">${pn(slotName(nx))}</div>
       <div class="cd" data-live="cd">--:--:--</div>
       <div class="cdl">${t('hrs')} · ${t('min')} · ${t('sec')}</div>
       <div class="meta">
         <div><span>${esc(gDate())}</span><b>${esc(hijri())}</b></div>
-        <div><span>${pn(nx.k)} ${t('azan')}</span><b>${esc(nx.azan[nx.k] || '--')}</b></div>
-        <div><span>${pn(nx.k)} ${t('jamat')}</span><b>${esc(nx.jamat[nx.k] || '--')}</b></div>
+        <div><span>${pn(slotName(nx))} ${t('azan')}</span><b>${esc(nx.azan[nx.k] || '--')}</b></div>
+        <div><span>${pn(slotName(nx))} ${t('jamat')}</span><b>${esc(nx.jamat[nx.k] || '--')}</b></div>
       </div>
     </div>
   </section>
+  ${fri ? `<div class="juma"><div class="jt">${I.mosque}<b>${pn('Jumuah')}</b></div><div class="jr">${[[t('azan'), juma.azan], ...(juma.khutba ? [[lang === 'gu' ? 'ખુત્બા' : 'Khutba', juma.khutba]] : []), [t('jamat'), juma.jamat]].map(([a, b]) => `<div><span>${a}</span><b>${esc(b || '--')}</b></div>`).join('')}</div></div>` : ''}
   <div class="card plist">${rows}</div>
   ${ex ? `<div class="extras">${ex}</div>` : ''}
   <button class="card linkrow pressable" data-act="sub" data-sub="all" style="width:100%;text-align:left">
@@ -272,26 +290,47 @@ function tickLive() {
   const h = Math.floor(left / 3600), mi = Math.floor(left % 3600 / 60), s = left % 60;
   const cd = $('[data-live="cd"]'); if (cd) cd.textContent = `${String(h).padStart(2, '0')} : ${String(mi).padStart(2, '0')} : ${String(s).padStart(2, '0')}`;
   const pill = $('[data-live="pill"]'); if (pill) pill.textContent = (lang === 'gu' ? 'આગળ · ' : 'Next · ') + (h ? `${h}h ${mi}m` : `${mi}m`);
-  const dn = $('[data-live="dnext"]'); if (dn) dn.textContent = `${pn(nx.k)} · ${fmt12(nx.at % 1440)}`;
+  const dn = $('[data-live="dnext"]'); if (dn) dn.textContent = `${pn(slotName(nx))} · ${fmt12(nx.at % 1440)}`;
   if (left <= 1 && tab === 'namaz' && !sub) setTimeout(() => render(false), 1500);
 }
 setInterval(tickLive, 1000);
 
 /* ---------- ALL MASJID ---------- */
 function allView() {
+  // Friday shows Jumma in place of Zuhr; other days Jumma is the last column
+  const cols = isFriday() ? P5.map(k => k === 'Dhuhr' ? 'Jumuah' : k) : [...P5, 'Jumuah'];
   const me = activeMosque();
   const rows = mosques().map(m => {
-    const { jamat } = timesFor(m);
-    return `<tr class="${me && mid(me) === mid(m) ? 'me' : ''}" data-act="setMosque" data-id="${esc(mid(m))}"><td>${esc(mName(m))}</td>${P5.map(k => `<td>${esc((jamat[k] || '--').replace(/ (AM|PM)/, ''))}</td>`).join('')}</tr>`;
+    const { jamat } = timesFor(m), jj = jumaOf(m).jamat;
+    return `<tr class="${me && mid(me) === mid(m) ? 'me' : ''}" data-act="setMosque" data-id="${esc(mid(m))}"><td>${esc(mName(m))}</td>${cols.map(k => `<td${k === 'Jumuah' ? ' class="jc"' : ''}>${esc(((k === 'Jumuah' ? jj : jamat[k]) || '--').replace(/ (AM|PM)/, ''))}</td>`).join('')}</tr>`;
   }).join('');
-  return `<div class="card" style="padding:8px 10px;overflow-x:auto"><table class="tbl"><tr><th>${t('selMasjid')}</th>${P5.map(k => `<th>${pn(k)}</th>`).join('')}</tr>${rows}</table></div>
+  return `<div class="card" style="padding:8px 10px;overflow-x:auto"><table class="tbl"><tr><th>${t('selMasjid')}</th>${cols.map(k => `<th>${pn(k)}</th>`).join('')}</tr>${rows}</table></div>
   <p class="faint" style="font-size:12px;text-align:center;margin-top:10px">${lang === 'gu' ? 'જમાત સમય · મસ્જિદ પર ટેપ કરો' : 'Jamaat time · masjid par tap karein'}</p>`;
 }
 
 /* ---------- DURUS ---------- */
 const DAYS = ['રવિવાર', 'સોમવાર', 'મંગળવાર', 'બુધવાર', 'ગુરુવાર', 'શુક્રવાર', 'શનિવાર'];
 const DAYS_EN = ['Itwar', 'Peer', 'Mangal', 'Budh', 'Jumeraat', 'Juma', 'Hafta'];
-let durusDay = new Date().getDay(), durusWomen = false;
+let durusDay = 'today', durusWomen = false; // 'today' | 'all' | 0 (Sun) … 6
+const dkey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const plusDays = n => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return d; };
+function fixedDate(p) {
+  const x = (p.date || '').trim(); let m;
+  if ((m = x.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) return new Date(+m[1], m[2] - 1, +m[3], 12);
+  if ((m = x.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/))) return new Date(+m[3], m[2] - 1, +m[1], 12);
+  return null;
+}
+function occursOn(p, d) {
+  const x = p.date || '';
+  if (x.includes('દરરોજ') || /daily/i.test(x)) return true;
+  const f = fixedDate(p); if (f) return dkey(f) === dkey(d);
+  return !DAYS.some(n => x.includes(n)) || x.includes(DAYS[d.getDay()]);
+}
+const nextDate = p => fixedDate(p) || [0, 1, 2, 3, 4, 5, 6].map(plusDays).find(d => occursOn(p, d)) || null;
+const isStopped = (p, d) => !!p.cancelledFrom && dkey(d) >= p.cancelledFrom;
+const isCancelled = (p, d) => isStopped(p, d) || (p.cancelledDates || []).includes(dkey(d));
+const cancelNote = (p, d) => isStopped(p, d) ? (lang === 'gu' ? 'હાલ બંધ છે' : 'Abhi band hai')
+  : dkey(d) === dkey(new Date()) ? (lang === 'gu' ? 'આજે કેન્સલ' : 'Aaj cancel') : `${d.getDate()}/${d.getMonth() + 1} ${lang === 'gu' ? 'કેન્સલ' : 'cancel'}`;
 function programs() {
   const seen = new Set();
   return (data.programs || []).filter(p => p.published !== false).filter(p => {
@@ -300,21 +339,23 @@ function programs() {
   });
 }
 function durusView() {
-  const day = DAYS[durusDay];
-  const list = programs().filter(p => {
+  const dateFor = p => durusDay === 'today' ? plusDays(0) : durusDay === 'all' ? nextDate(p) : plusDays((durusDay - new Date().getDay() + 7) % 7);
+  let list = programs().filter(p => {
     const a = (p.targetAudience || '').trim().toUpperCase();
-    const audOk = durusWomen ? (a === 'WOMEN' || a === 'BOTH') : (a !== 'WOMEN');
-    const d = p.date || '';
-    const dayOk = d.includes(day) || d.includes('દરરોજ') || /daily/i.test(d) || !DAYS.some(x => d.includes(x));
-    return audOk && dayOk;
+    if (!(durusWomen ? (a === 'WOMEN' || a === 'BOTH') : a !== 'WOMEN')) return false;
+    if (durusDay === 'all') return true;
+    const d = dateFor(p);
+    return occursOn(p, d) && !(durusDay === 'today' && isCancelled(p, d)); // Aaj hides cancelled ones, other tabs label them
   });
+  if (durusDay === 'all') list = list.sort((a, b) => (dateFor(a) || 9e15) - (dateFor(b) || 9e15));
   const ms = mosques();
-  const chips = DAYS.map((d, i) => `<button class="chip ${i === durusDay ? 'on' : ''}" data-act="day" data-i="${i}">${lang === 'gu' ? d.replace('વાર', '') : DAYS_EN[i]}</button>`).join('');
+  const chips = [['today', lang === 'gu' ? 'આજે' : 'Aaj'], ['all', lang === 'gu' ? 'બધા' : 'Sab']].map(([k, n]) => `<button class="chip ${k === durusDay ? 'on' : ''}" data-act="day" data-i="${k}">${n}</button>`).join('') + DAYS.map((d, i) => `<button class="chip ${i === durusDay ? 'on' : ''}" data-act="day" data-i="${i}">${lang === 'gu' ? d.replace('વાર', '') : DAYS_EN[i]}</button>`).join('');
   const cards = list.map((p, i) => {
     const mo = ms.find(x => mid(x) === p.mosqueId);
     const img = p.image || p.posterUrl || (mo ? mCover(mo) : 'icons/hero.jpg');
-    return `<button class="card pcard pressable" data-act="prog" data-i="${i}" style="width:100%;text-align:left">
-      <img src="${esc(img)}" loading="lazy" onerror="this.src='icons/hero.jpg'" alt="">
+    const on = dateFor(p), off = on && isCancelled(p, on);
+    return `<button class="card pcard pressable ${off ? 'off' : ''}" ${off ? 'aria-disabled="true"' : 'data-act="prog"'} data-i="${i}" style="width:100%;text-align:left">
+      <div class="pimg"><img src="${esc(img)}" loading="lazy" onerror="this.src='icons/hero.jpg'" alt="">${off ? `<em>${cancelNote(p, on)}</em>` : ''}</div>
       <div class="b"><span class="pill">${esc(pick(p.titleGU, p.titleEN).slice(0, 26))}</span>
       <h3>${esc(pick(p.venueGU, p.venueEN))}</h3>
       <div class="who">${esc(pick(p.speakerGU, p.speakerEN))}</div>
@@ -596,7 +637,8 @@ function adminView() {
     const { azan, jamat } = timesFor(m);
     const rows = P5.map(k => `<div class="trow"><div><b>${pn(k)}</b><span>${t('azan')} ${esc(azan[k] || '--')}</span></div>
       <input type="time" name="${k}" value="${esc(to24((m.jamatTimings || {})[k] || jamat[k]))}"></div>`).join('') +
-      `<div class="trow"><div><b>${pn('Jumuah')}</b><span>${lang === 'gu' ? 'જુમ્આ જમાત' : 'Juma jamaat'}</span></div><input type="time" name="Jumuah" value="${esc(to24(m.jumuahJamat))}"></div>`;
+      `<div class="fsec">${lang === 'gu' ? 'જુમુઆ' : 'Jumma'}</div>` + [['jAzan', t('azan'), jumaOf(m).azan], ['jKhutba', lang === 'gu' ? 'ખુત્બા' : 'Khutba', jumaOf(m).khutba], ['jJamat', t('jamat'), jumaOf(m).jamat]]
+        .map(([k, n, v]) => `<div class="trow"><div><b>${n}</b></div><input type="time" name="${k}" value="${esc(to24(v))}"></div>`).join('');
     body = `<form id="jForm" class="card form" style="padding:6px 14px 14px">${rows}
       <label class="chk"><input type="checkbox" name="notify" checked> ${lang === 'gu' ? 'બદલાવનું એલાન પણ મોકલો' : 'Badlav ka elaan bhi bhejein'}</label>
       <button class="btn prim" type="submit">${lang === 'gu' ? 'જમાત સમય સેવ કરો' : 'Jamaat time save karein'}</button></form>`;
@@ -625,7 +667,9 @@ function adminView() {
       <div class="sec-h"><h2>${lang === 'gu' ? 'મસ્જિદના દર્સ' : 'Masjid ke dars'}</h2></div>
       ${mine.map(p => `<div class="card item"><div class="t">${esc(pick(p.titleGU, p.titleEN))}</div>
         <div class="m">${esc(pick(p.speakerGU, p.speakerEN))}\n${esc(p.date || '')} · ${esc(p.prayerAfter || '')} · ${esc(p.time || '')}</div>
-        <div class="d" style="text-align:right"><button class="del" data-act="delProg" data-id="${esc(p.id || p._id)}">${lang === 'gu' ? 'કાઢો' : 'Hatayein'}</button></div></div>`).join('') || `<div class="empty">${I.cal}${t('noProg')}</div>`}`;
+        <div class="d" style="display:flex;justify-content:flex-end;align-items:center;gap:8px">${(() => { const d = nextDate(p), off = d && isCancelled(p, d);
+          return (off ? `<span class="offtag" style="margin-right:auto">${cancelNote(p, d)}</span>` : '') + `<button class="${off ? 'okb' : 'del'}" data-act="${off ? 'restore' : 'cancelProg'}" data-id="${esc(p.id || p._id)}">${off ? (lang === 'gu' ? 'ફરી ચાલુ કરો' : 'Wapas chalu') : (lang === 'gu' ? 'કેન્સલ' : 'Cancel')}</button>`; })()}
+          <button class="del plain" data-act="delProg" data-id="${esc(p.id || p._id)}">${lang === 'gu' ? 'કાઢો' : 'Hatayein'}</button></div></div>`).join('') || `<div class="empty">${I.cal}${t('noProg')}</div>`}`;
   }
   return `<div class="card adm-head"><img src="${esc(mCover(m))}" onerror="this.src='icons/hero.jpg'" alt=""><div><span>${lang === 'gu' ? 'ઇન્ચાર્જ' : 'Incharge'} · ${esc(session.name || '')}</span><b>${esc(mName(m))}</b></div>
     <button class="del" data-act="logout">${lang === 'gu' ? 'લૉગઆઉટ' : 'Logout'}</button></div>
@@ -643,13 +687,26 @@ async function adminSubmit(form) {
     if (form.id === 'jForm') {
       const old = { ...(m.jamatTimings || {}) }; const jt = { ...old }; const changed = [];
       for (const k of P5) { const v = from24(form[k].value); if (v && v !== old[k]) { changed.push([k, old[k] || '', v]); } if (v) jt[k] = v; }
-      const juma = from24(form.Jumuah.value);
-      await fsPatch('mosques', m._id, { jamatTimings: jt, jumuahJamat: juma || m.jumuahJamat || '' }, ['jamatTimings', 'jumuahJamat']);
-      m.jamatTimings = jt; if (juma) m.jumuahJamat = juma; LS.set('c_mosques', { t: Date.now(), d: data.mosques });
+      const oj = jumaOf(m), nj = { azan: from24(form.jAzan.value), khutba: from24(form.jKhutba.value), jamat: from24(form.jJamat.value) };
+      const seq = [nj.azan, nj.khutba, nj.jamat].filter(Boolean).map(toMin);
+      const jumaChanged = ['azan', 'khutba', 'jamat'].some(k => nj[k] !== oj[k]);
+      if (jumaChanged && (seq.some(x => x < 660 || x >= 1020) || seq.some((x, i) => i && x < seq[i - 1]) || (nj.khutba && nj.khutba === nj.jamat))) {
+        toast(lang === 'gu' ? 'જુમુઆ: પહેલાં અઝાન, પછી ખુત્બા, પછી જમાત' : 'Jumma: pehle azan, fir khutba, fir jamaat'); btn.disabled = false; btn.textContent = label; return;
+      }
+      const upd = { jamatTimings: jt }, mask = ['jamatTimings'];
+      if (jumaChanged) {
+        if (nj.jamat) jt.Jumuah = nj.jamat; else delete jt.Jumuah;
+        const at = { ...(m.azanTimings || {}) }; if (nj.azan) at.Jumuah = nj.azan; else delete at.Jumuah;
+        Object.assign(upd, { azanTimings: at, jumuahAzan1: nj.azan, jumuahKhutbah: nj.khutba, jumuahJamat: nj.jamat });
+        mask.push('azanTimings', 'jumuahAzan1', 'jumuahKhutbah', 'jumuahJamat');
+        if (nj.jamat && nj.jamat !== oj.jamat) changed.push(['Jumuah', oj.jamat, nj.jamat]);
+      }
+      await fsPatch('mosques', m._id, upd, mask);
+      Object.assign(m, upd); LS.set('c_mosques', { t: Date.now(), d: data.mosques });
       if (form.notify.checked) for (const [k, o, n] of changed) {
-        const a = mAlert(m, `⏰ ${PNAME[k][1]} જમાત સમયમાં ફેરફાર`, `⏰ ${k} Jamat Time Changed`,
+        const a = mAlert(m, `⏰ ${PNAME[k][1]} જમાત સમયમાં ફેરફાર`, `⏰ ${PNAME[k][0]} Jamat Time Changed`,
           `${m.mosqueNameGU || mName(m)} માં ${PNAME[k][1]} નો જમાત સમય ${n} કરવામાં આવ્યો છે${o ? ` (પહેલાં ${o})` : ''}.`,
-          `${m.mosqueNameEN || mName(m)} has updated ${k} jamat time${o ? ` from ${o}` : ''} to ${n}.`, 'JAMAT_TIME_CHANGE', { prayerKey: k, oldTime: o, newTime: n });
+          `${m.mosqueNameEN || mName(m)} has updated ${PNAME[k][0]} jamat time${o ? ` from ${o}` : ''} to ${n}.`, 'JAMAT_TIME_CHANGE', { prayerKey: k, oldTime: o, newTime: n });
         await fsPatch('alerts', a.id, a); (data.alerts = data.alerts || []).unshift(a);
       }
       toast(lang === 'gu' ? '✓ જમાત સમય સેવ થયો' : '✓ Jamaat time save ho gaya');
@@ -674,6 +731,29 @@ async function adminSubmit(form) {
   }
 }
 document.addEventListener('submit', e => { if (['jForm', 'eForm', 'dForm'].includes(e.target.id)) { e.preventDefault(); adminSubmit(e.target); } });
+const findProg = id => (data.programs || []).find(p => (p.id || p._id) === id);
+function cancelSheet(id) {
+  const p = findProg(id); if (!p) return; const d = nextDate(p), today = d && dkey(d) === dkey(new Date()), g = lang === 'gu';
+  openSheet(`<div class="grab"></div><h3 class="sheet-title">${g ? 'દર્સ કેન્સલ કરો' : 'Dars cancel karein'}</h3><p class="muted" style="margin:0 0 14px">${esc(pick(p.titleGU, p.titleEN))}</p>
+    <div style="display:grid;gap:10px">${d ? `<button class="btn prim" data-act="doCancel" data-id="${esc(id)}" data-once="1">${today ? (g ? 'ફક્ત આજે' : 'Sirf aaj') : `${g ? 'ફક્ત' : 'Sirf'} ${d.getDate()}/${d.getMonth() + 1}`}</button>` : ''}
+    <button class="btn sec" data-act="doCancel" data-id="${esc(id)}">${g ? 'ફરી ચાલુ કરું ત્યાં સુધી' : 'Jab tak wapas chalu na karun'}</button></div>
+    <p class="faint" style="font-size:12.5px;text-align:center;margin:14px 0 0">${g ? 'લોકોને એલાન પણ જશે' : 'Logon ko elaan bhi jayega'}</p>`);
+}
+async function setCancel(id, mode) { // 'once' | 'stop' | 'restore'
+  const p = findProg(id), m = myMasjid(); if (!p || !m) return;
+  const today = dkey(new Date()), d = nextDate(p), keep = (p.cancelledDates || []).filter(x => x >= today);
+  const upd = mode === 'restore' ? { cancelledDates: [], cancelledFrom: '' } : mode === 'once' ? { cancelledDates: [...new Set([...keep, dkey(d)])].sort(), cancelledFrom: p.cancelledFrom || '' } : { cancelledDates: keep, cancelledFrom: today };
+  try {
+    await fsPatch('programs', p._id || id, upd, ['cancelledDates', 'cancelledFrom']);
+    Object.assign(p, upd); LS.set('c_programs', { t: Date.now(), d: data.programs });
+    const tt = p.titleGU || p.titleEN, v = p.venueGU || p.venueEN, on = mode === 'once' && dkey(d) !== today ? `${d.getDate()}/${d.getMonth() + 1}` : '';
+    const a = mode === 'restore' ? mAlert(m, `દર્સ ફરી શરૂ: ${tt}`, `Dars phir shuru: ${tt}`, `${v} માં "${tt}" નો દર્સ ફરી શરૂ છે.`, `${v} me "${tt}" ka dars phir se shuru hai.`, 'PROGRAM_ANNOUNCEMENT')
+      : mAlert(m, `દર્સ કેન્સલ: ${tt}`, `Dars cancel: ${tt}`, `${v} માં ${mode === 'stop' ? 'હાલ' : on ? on + ' ના રોજ' : 'આજે'} "${tt}" નો દર્સ નહીં થાય.`, `${v} me ${mode === 'stop' ? 'abhi' : on ? on + ' ko' : 'aaj'} "${tt}" ka dars nahi hoga.`, 'PROGRAM_ANNOUNCEMENT');
+    await fsPatch('alerts', a.id, a); (data.alerts = data.alerts || []).unshift(a);
+    toast(mode === 'restore' ? (lang === 'gu' ? '✓ દર્સ ફરી ચાલુ' : '✓ Dars phir chalu') : (lang === 'gu' ? '✓ દર્સ કેન્સલ થયો' : '✓ Dars cancel ho gaya'));
+  } catch { toast(lang === 'gu' ? 'સેવ ન થયું — ઇન્ટરનેટ તપાસો' : 'Save nahi hua — internet check karein'); }
+  render(false);
+}
 async function adminDelete(col, id) {
   if (!confirm(lang === 'gu' ? 'ખરેખર કાઢવું છે?' : 'Pakka hatana hai?')) return;
   try {
@@ -690,25 +770,19 @@ const SUB = { all: allView, elaan: elaanView, hadith: hadithView, admin: adminVi
 function renderDrawer() {
   const m = activeMosque(); const nx = m ? nextPrayer(m) : null;
   const unread = (data.alerts || []).filter(a => a.timestamp > LS.get('seenElaan', 0)).length;
-  const tiles = [['videos', I.video, t('videos')], ['books', I.book, t('books')], ['durus', I.cal, t('durus')]];
+  const row = (act, ic, label, on, extra = '') => `<button class="ditem ${on ? 'on' : ''}" ${act}>${ic}<span>${label}</span>${extra}</button>`;
+  const grp = (title, rows) => `<div class="dgrp"><div class="dsec">${title}</div><div class="dbox">${rows.join('')}</div></div>`;
+  const g = lang === 'gu';
   $('#drawer').innerHTML = `
-  <div class="dh"><img class="bg" src="${esc(m ? mCover(m) : 'icons/hero.jpg')}" onerror="this.src='icons/hero.jpg'" alt=""><div class="shade"></div>
-    <div class="top"><img src="icons/logo.png" alt=""><div><b>JAH-Bhuj</b><span>${esc(hijri())}</span></div></div>
-    <div class="nx">${t('nextPrayer')}</div><div class="nxt" data-live="dnext">${nx ? pn(nx.k) + ' · ' + fmt12(nx.at % 1440) : ''}</div></div>
-  <button class="quran pressable" data-act="quran" style="width:100%;text-align:left;margin-top:10px;padding:10px 12px;border-radius:16px">
-    <div class="qi" style="width:38px;height:38px;border-radius:11px">${I.book}</div><div><b style="font-size:15px">${t('quran')}</b><span>${t('quranSub')}</span></div><div class="go">${t('read')}</div></button>
-  <div class="dsec">${t('namaz').toUpperCase()}</div>
-  <button class="ditem ${tab === 'namaz' && !sub ? 'on' : ''}" data-act="tab" data-tab="namaz">${I.clock}${lang === 'gu' ? 'આજનો સમય' : 'Aaj ka time'}</button>
-  <button class="ditem ${sub === 'all' ? 'on' : ''}" data-act="sub" data-sub="all">${I.mosque}${t('allMasjid')}</button>
-  <button class="ditem ${sub === 'elaan' ? 'on' : ''}" data-act="sub" data-sub="elaan">${I.bell}${t('elaan')}${unread ? `<span class="bdg">${unread > 9 ? '9+' : unread}</span>` : ''}</button>
-  <div class="dsec">ILM</div>
-  <div class="dtiles">${tiles.map(([k, ic, n]) => `<button class="dtile" data-act="tab" data-tab="${k}">${ic}${n}</button>`).join('')}
-    <button class="dtile" data-act="sub" data-sub="hadith">${I.hadith}${t('hadith')}</button></div>
-  <div class="dsec">ADMIN</div>
-  <button class="ditem ${sub === 'admin' ? 'on' : ''}" data-act="${session ? 'sub' : 'login'}" data-sub="admin">${I.mosque}${session ? (lang === 'gu' ? 'મારી મસ્જિદ (ઇન્ચાર્જ)' : 'Meri masjid (Incharge)') : (lang === 'gu' ? 'મસ્જિદ ઇન્ચાર્જ લૉગિન' : 'Masjid Incharge login')}</button>
-  <div class="dsec">APP</div>
-  <button class="ditem" data-act="lang">${I.globe}${t('settings')}: ${lang === 'gu' ? 'ગુજરાતી' : 'English'}</button>
-  <a class="ditem" style="text-decoration:none;color:inherit" href="https://play.google.com/store/apps/details?id=com.jahbhuj.app" target="_blank" rel="noopener">${I.android}${t('android')}</a>
+  <div class="dtop"><img src="icons/logo.png" alt=""><div><b>JAH-Bhuj</b><span>${esc(hijri())}</span></div></div>
+  <button class="dnext pressable" data-act="pickMosque"><div><b data-live="dnext">${nx ? pn(slotName(nx)) + ' · ' + fmt12(nx.at % 1440) : ''}</b><span>${esc(m ? mName(m) : '')}</span></div>${I.down}</button>
+  ${grp(t('namaz'), [row('data-act="tab" data-tab="namaz"', I.clock, g ? 'આજનો સમય' : 'Aaj ka time', tab === 'namaz' && !sub), row('data-act="sub" data-sub="all"', I.mosque, t('allMasjid'), sub === 'all')])}
+  ${grp(g ? 'કુરઆન અને ઇલ્મ' : 'Quran aur ilm', [row('data-act="quran"', I.book, t('quran')), row('data-act="tab" data-tab="books"', I.book, t('books'), tab === 'books' && !sub), row('data-act="sub" data-sub="hadith"', I.hadith, t('hadith'), sub === 'hadith')])}
+  ${grp(g ? 'દર્સ અને એલાન' : 'Dars aur elaan', [row('data-act="tab" data-tab="durus"', I.cal, t('durus'), tab === 'durus' && !sub), row('data-act="tab" data-tab="videos"', I.video, t('videos'), tab === 'videos' && !sub),
+    row('data-act="sub" data-sub="elaan"', I.bell, t('elaan'), sub === 'elaan', unread ? `<span class="bdg">${unread > 9 ? '9+' : unread}</span>` : '')])}
+  ${grp(g ? 'એપ' : 'App', [row('data-act="lang"', I.globe, t('settings'), false, `<span class="dval">${g ? 'ગુજરાતી' : 'English'}</span>`),
+    `<a class="ditem" href="https://play.google.com/store/apps/details?id=com.jahbhuj.app" target="_blank" rel="noopener">${I.android}<span>${t('android')}</span></a>`])}
+  ${grp(g ? 'એડમિન' : 'Admin', [row(`data-act="${session ? 'sub' : 'login'}" data-sub="admin"`, I.mosque, session ? (g ? 'મારી મસ્જિદ' : 'Meri masjid') : (g ? 'મસ્જિદ ઇન્ચાર્જ લૉગિન' : 'Masjid Incharge login'), sub === 'admin')])}
   <div class="dfoot">JAH-Bhuj · Jamiat Ahle Hadees, Bhuj</div>`;
 }
 
@@ -721,6 +795,7 @@ document.addEventListener('click', e => {
     case 'tab': closeDrawer(); setTab(el.dataset.tab); break;
     case 'sub': closeDrawer(); if (el.dataset.sub === 'elaan') LS.set('seenElaan', Date.now()); setTab(tab, el.dataset.sub); break;
     case 'pickMosque': {
+      closeDrawer();
       const me = activeMosque();
       openSheet(`<div class="grab"></div><h3 class="sheet-title">${lang === 'gu' ? 'મસ્જિદ પસંદ કરો' : 'Masjid chunein'}</h3>` + mosques().map(m =>
         `<button class="mrow" data-act="setMosque" data-id="${esc(mid(m))}"><img src="${esc(mCover(m))}" loading="lazy" onerror="this.src='icons/hero.jpg'" alt="">
@@ -728,7 +803,7 @@ document.addEventListener('click', e => {
       break;
     }
     case 'setMosque': LS.set('mosque', el.dataset.id); closeSheet(); if (sub === 'all') setTab('namaz'); else render(false); toast('✓ ' + mName(activeMosque())); break;
-    case 'day': durusDay = +el.dataset.i; render(false); break;
+    case 'day': durusDay = /^\d$/.test(el.dataset.i) ? +el.dataset.i : el.dataset.i; render(false); break;
     case 'aud': durusWomen = el.dataset.w === '1'; render(false); break;
     case 'prog': openProgram(durusList[+el.dataset.i]); break;
     case 'play': playVideo(el.dataset.id); break;
@@ -743,6 +818,9 @@ document.addEventListener('click', e => {
     case 'logout': if (confirm(lang === 'gu' ? 'લૉગઆઉટ કરવું છે?' : 'Logout karein?')) { session = null; LS.set('incharge', null); setTab(tab); } break;
     case 'atab': adminTab = el.dataset.k; render(false); break;
     case 'delAlert': adminDelete('alerts', el.dataset.id); break;
+    case 'cancelProg': cancelSheet(el.dataset.id); break;
+    case 'doCancel': closeSheet(); setCancel(el.dataset.id, el.dataset.once ? 'once' : 'stop'); break;
+    case 'restore': setCancel(el.dataset.id, 'restore'); break;
     case 'delProg': adminDelete('programs', el.dataset.id); break;
     case 'hideInstall': LS.set('hideInstall', true); el.closest('.install').remove(); break;
   }
