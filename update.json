@@ -1,8 +1,8 @@
 {
-  "versionCode": 72,
-  "versionName": "72.0",
-  "apkUrl": "https://raw.githubusercontent.com/sahilkhalifa6472/jah-bhuj-updates/main/apk/jahbhuj-72.apk",
-  "sha256": "f604a5c6aa3a9122e4a85000b7eb3ae560c79c6879d070fa5c60897fbab981e2",
-  "notes": "Neeche Videos button.\nSide menu chhota aur categorised, upar Quran-e-Kareem (Gujarati).\nSplash ka naya smooth animation.",
+  "versionCode": 73,
+  "versionName": "73.0",
+  "apkUrl": "https://raw.githubusercontent.com/sahilkhalifa6472/jah-bhuj-updates/main/apk/jahbhuj-73.apk",
+  "sha256": "673471a6b057467dccebfdbc916d59c200ce5baaf1f01cf7c93dab528c483cb8",
+  "notes": "Jumma ka time: home, sabhi masjid aur incharge me.\nDurus: Aaj aur Sab tab, dars cancel karne ka option.\nHadith aur Dua ka naya design, 3 naye share photo (QR ke saath).\nSide menu naya, aur poori app me micro animation.",
   "force": false
 }
